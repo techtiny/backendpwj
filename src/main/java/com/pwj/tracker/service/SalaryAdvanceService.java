@@ -39,7 +39,7 @@ public class SalaryAdvanceService {
         if (amount == null || amount.signum() <= 0) throw new RuntimeException("Enter the advance amount");
         int term = termMonths == null ? 0 : termMonths;
         if (term < 1 || term > MAX_TERM_MONTHS) throw new RuntimeException("Repayment term must be 1 to " + MAX_TERM_MONTHS + " months");
-        if (salaryRepo.findFirstByUserIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(user.getId(), LocalDate.now()).isEmpty())
+        if (salaryRepo.findFirstByUserIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDescIdDesc(user.getId(), LocalDate.now()).isEmpty())
             throw new RuntimeException("No salary is defined for you yet — ask HR, an advance is recovered from salary");
         if (repo.existsByUsernameAndStatusIn(user.getUsername(), List.of("PENDING", "APPROVED")))
             throw new RuntimeException("You already have an advance request in progress");

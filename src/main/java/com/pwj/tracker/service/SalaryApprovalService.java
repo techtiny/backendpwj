@@ -229,7 +229,7 @@ public class SalaryApprovalService {
         List<String[]> recipients = new ArrayList<>(); // {email, name}
         for (AppUser u : userRepo.findAllByActiveTrue()) {
             if (u.getRole() == AppUser.Role.CEO || u.getEmail() == null || u.getEmail().isBlank()) continue;
-            if (salaryRepo.findFirstByUserIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(u.getId(), cycleEnd).isEmpty()) continue;
+            if (salaryRepo.findFirstByUserIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDescIdDesc(u.getId(), cycleEnd).isEmpty()) continue;
             recipients.add(new String[]{u.getEmail(), u.getFullName()});
         }
         String label = Month.of(month).getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " " + year;

@@ -70,7 +70,7 @@ public class SalaryService {
                 .sorted(Comparator.comparing(u -> Optional.ofNullable(u.getEmployeeNumber()).orElse("")))
                 .map(u -> {
                     EmployeeSalary s = salaryRepo
-                            .findFirstByUserIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(u.getId(), today)
+                            .findFirstByUserIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDescIdDesc(u.getId(), today)
                             .orElse(null);
                     SalaryDto.StructureView.StructureViewBuilder b = SalaryDto.StructureView.builder()
                             .userId(u.getId())
@@ -93,7 +93,7 @@ public class SalaryService {
     }
 
     public List<EmployeeSalary> structureHistory(Long userId) {
-        return salaryRepo.findByUserIdOrderByEffectiveFromDesc(userId);
+        return salaryRepo.findByUserIdOrderByEffectiveFromDescIdDesc(userId);
     }
 
     /** Define a first structure, or add a revision (appraisal) — always a new effective-dated row. */
@@ -113,6 +113,10 @@ public class SalaryService {
                     + " " + l.getYear() + " is already released — set the effective date after its payroll cycle (26th of that month onwards)");
         }
         approvalService.resetAllInProgress(); // the sheets change — approvals restart at Admin
+        // The new revision replaces any revision dated on/after its effective date (a correction or a re-dated appraisal):
+        // otherwise an older row with a later date keeps winning and the new one never shows. Safe for payroll — the
+        // released-month check above means none of those rows can touch a released month.
+        salaryRepo.deleteAll(salaryRepo.findByUserIdAndEffectiveFromGreaterThanEqual(user.getId(), effective));
         EmployeeSalary s = EmployeeSalary.builder()
                 .userId(user.getId())
                 .employeeNumber(user.getEmployeeNumber())
@@ -121,7 +125,7 @@ public class SalaryService {
                 .ptApplicable(req.getPtApplicable() == null || req.getPtApplicable())
                 .pfAmount(req.getPfAmount() != null ? money(req.getPfAmount().max(BigDecimal.ZERO)) : null)
                 .ptAmount(req.getPtAmount() != null ? money(req.getPtAmount().max(BigDecimal.ZERO)) : null)
-                .effectiveFrom(req.getEffectiveFrom() != null ? req.getEffectiveFrom() : LocalDate.now().withDayOfMonth(1))
+                .effectiveFrom(effective)
                 .note(req.getNote())
                 .createdBy(req.getActionBy())
                 .build();
@@ -159,7 +163,7 @@ public class SalaryService {
         for (AppUser u : userRepo.findAllByActiveTrue()) {
             if (u.getRole() == AppUser.Role.CEO) continue;
             EmployeeSalary s = salaryRepo
-                    .findFirstByUserIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(u.getId(), monthEnd)
+                    .findFirstByUserIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDescIdDesc(u.getId(), monthEnd)
                     .orElse(null);
             if (s == null) continue; // no structure yet — nothing to pay
             rows.add(compute(u, s, year, month, monthStart, monthEnd, adj.get(u.getId())));
@@ -185,7 +189,7 @@ public class SalaryService {
         LocalDate[] bounds = cycleBounds(year, month);
         LocalDate monthStart = bounds[0], monthEnd = bounds[1];
         EmployeeSalary s = salaryRepo
-                .findFirstByUserIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(userId, monthEnd)
+                .findFirstByUserIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDescIdDesc(userId, monthEnd)
                 .orElseThrow(() -> new RuntimeException("Define a salary structure for this employee first"));
         return compute(user, s, year, month, monthStart, monthEnd, a);
     }
@@ -221,7 +225,7 @@ public class SalaryService {
         approvalService.resetIfInProgress(year, month);
 
         EmployeeSalary s = salaryRepo
-                .findFirstByUserIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(userId, bounds[1])
+                .findFirstByUserIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDescIdDesc(userId, bounds[1])
                 .orElseThrow(() -> new RuntimeException("Define a salary structure for this employee first"));
         SalaryMonthAdjustment a = adjustmentRepo.findByUserIdAndYearAndMonth(userId, year, month).orElse(null);
         return compute(user, s, year, month, bounds[0], bounds[1], a);
