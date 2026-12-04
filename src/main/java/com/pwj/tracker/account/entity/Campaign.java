@@ -34,6 +34,10 @@ public class Campaign {
     @Column(length = 20)
     private String card;
 
+    /** True when the user attached their own image (see CampaignImage). Takes the place of the built-in card. */
+    @Column(nullable = false, columnDefinition = "BOOLEAN NOT NULL DEFAULT FALSE")
+    private Boolean customImage = false;
+
     private String note;          // why it stopped, if it did
     private String createdBy;
 

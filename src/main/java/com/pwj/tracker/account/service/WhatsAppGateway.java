@@ -43,10 +43,11 @@ public class WhatsAppGateway {
 
     /** @throws RuntimeException with the gateway's reason when the message could not be sent */
     @SuppressWarnings("unchecked")
-    public void send(String phone, String message, String card) {
+    public void send(String phone, String message, String card, byte[] image, String imageType) {
         try {
             Map<String, Object> body = new java.util.HashMap<>(Map.of("phone", phone, "message", message));
-            if (card != null && !card.isBlank()) body.put("card", card.toLowerCase());
+            if (image != null) { body.put("imageBase64", java.util.Base64.getEncoder().encodeToString(image)); body.put("mimetype", imageType); }
+            else if (card != null && !card.isBlank()) body.put("card", card.toLowerCase());
             http.exchange(url + "/send", HttpMethod.POST, new HttpEntity<>(body, headers()), Map.class);
         } catch (HttpStatusCodeException e) {
             String body = e.getResponseBodyAsString();

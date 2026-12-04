@@ -4,7 +4,10 @@ import com.pwj.tracker.account.entity.Campaign;
 import com.pwj.tracker.account.entity.CampaignContact;
 import com.pwj.tracker.account.service.CampaignService;
 import com.pwj.tracker.account.service.WhatsAppGateway;
+import com.pwj.tracker.account.entity.CampaignImage;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -82,6 +85,21 @@ public class CampaignController {
         Object by = body.get("createdBy");
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(service.roleOf(username), (String) body.get("name"),
                 (String) body.get("message"), (String) body.get("card"), ids, by == null ? null : by.toString()));
+    }
+
+    /** Attach or replace the campaign's own image (png / jpg / webp, up to 8 MB). */
+    @PostMapping(value = "/{id}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Campaign setImage(@RequestParam String username, @PathVariable Long id, @RequestParam("file") MultipartFile file) throws java.io.IOException {
+        return service.setImage(service.roleOf(username), id, file.getBytes(), file.getContentType());
+    }
+
+    @DeleteMapping("/{id}/image")
+    public Campaign removeImage(@RequestParam String username, @PathVariable Long id) { return service.removeImage(service.roleOf(username), id); }
+
+    @GetMapping("/{id}/image")
+    public ResponseEntity<byte[]> image(@RequestParam String username, @PathVariable Long id) {
+        CampaignImage img = service.image(service.roleOf(username), id);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(img.getContentType())).body(img.getData());
     }
 
     @PostMapping("/{id}/start")

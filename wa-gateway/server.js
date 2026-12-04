@@ -50,7 +50,7 @@ async function connect() {
 }
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: "15mb" }));   // campaign images arrive base64-encoded
 app.use((req, res, next) => (req.get("X-Gateway-Key") === KEY ? next() : res.status(401).json({ error: "unauthorized" })));
 
 app.get("/status", (_req, res) => res.json(state));
@@ -65,15 +65,17 @@ app.get("/card/:theme", (req, res) => {
 // POST /send { phone: "919876543210", message: "...", card?: "diwali" } — phone must already include the country code, digits only.
 // With a card, the card image is sent and the message goes along as its caption.
 app.post("/send", async (req, res) => {
-  const { phone, message, card } = req.body || {};
+  const { phone, message, card, imageBase64, mimetype } = req.body || {};
   if (state.status !== "connected") return res.status(409).json({ error: "WhatsApp is not connected — scan the QR first" });
   if (!/^\d{8,15}$/.test(phone || "") || !message) return res.status(400).json({ error: "phone (digits with country code) and message are required" });
   try {
     const [hit] = await sock.onWhatsApp(phone);
     if (!hit?.exists) return res.status(422).json({ error: "This number is not on WhatsApp" });
-    const image = card ? renderCard(card) : null;
-    if (card && !image) return res.status(400).json({ error: "unknown card" });
-    const content = image ? { image, caption: message, mimetype: "image/png" } : { text: message };
+    // An uploaded image wins over a built-in card.
+    const upload = imageBase64 ? Buffer.from(imageBase64, "base64") : null;
+    const image = upload || (card ? renderCard(card) : null);
+    if (card && !upload && !image) return res.status(400).json({ error: "unknown card" });
+    const content = image ? { image, caption: message, mimetype: upload ? (mimetype || "image/jpeg") : "image/png" } : { text: message };
     const sentMsg = await sock.sendMessage(hit.jid, content);
     if (sentMsg?.key?.id) remember(sentMsg.key.id, sentMsg.message);
     res.json({ ok: true, id: sentMsg?.key?.id });

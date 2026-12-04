@@ -24,12 +24,15 @@ public class CampaignService {
 
     static final int MIN_DELAY_S = 8, MAX_DELAY_S = 20;
     static final int MAX_RECIPIENTS = 250;
+    static final long MAX_IMAGE_BYTES = 8L * 1024 * 1024;
+    static final Set<String> IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/webp");
     static final Set<String> CARDS = Set.of("DIWALI");   // greeting cards the gateway can draw
 
     private final CampaignContactRepository contacts;
     private final CampaignRepository campaigns;
     private final CampaignRecipientRepository recipients;
     private final CrmContactRepository crm;
+    private final CampaignImageRepository images;
     private final WhatsAppGateway gateway;
     private final AppUserRepository users;
 
@@ -38,8 +41,8 @@ public class CampaignService {
     private final Set<Long> running = ConcurrentHashMap.newKeySet();
 
     public CampaignService(CampaignContactRepository contacts, CampaignRepository campaigns, CampaignRecipientRepository recipients,
-                           CrmContactRepository crm, WhatsAppGateway gateway, AppUserRepository users) {
-        this.contacts = contacts; this.campaigns = campaigns; this.recipients = recipients; this.crm = crm; this.gateway = gateway; this.users = users;
+                           CrmContactRepository crm, CampaignImageRepository images, WhatsAppGateway gateway, AppUserRepository users) {
+        this.images = images; this.contacts = contacts; this.campaigns = campaigns; this.recipients = recipients; this.crm = crm; this.gateway = gateway; this.users = users;
     }
 
     /** A restart kills the sender thread — don't leave a campaign showing "Sending" forever. */
@@ -151,11 +154,41 @@ public class CampaignService {
         return c;
     }
 
+    /** Attach (or replace) the campaign's own image. Allowed until it is sending. */
+    @Transactional
+    public Campaign setImage(String role, Long id, byte[] data, String contentType) {
+        Campaign c = owned(role, id);
+        if (running.contains(id)) throw new IllegalArgumentException("Stop the campaign before changing its image");
+        if (contentType == null || !IMAGE_TYPES.contains(contentType.toLowerCase())) throw new IllegalArgumentException("Attach a PNG, JPG or WebP image");
+        if (data == null || data.length == 0) throw new IllegalArgumentException("The image is empty");
+        if (data.length > MAX_IMAGE_BYTES) throw new IllegalArgumentException("The image is too large (max 8 MB)");
+        CampaignImage img = images.findByCampaignId(id).orElseGet(() -> { CampaignImage i = new CampaignImage(); i.setCampaignId(id); return i; });
+        img.setContentType(contentType.toLowerCase()); img.setData(data);
+        images.save(img);
+        c.setCustomImage(true);
+        return campaigns.save(c);
+    }
+
+    @Transactional
+    public Campaign removeImage(String role, Long id) {
+        Campaign c = owned(role, id);
+        if (running.contains(id)) throw new IllegalArgumentException("Stop the campaign before changing its image");
+        images.deleteByCampaignId(id);
+        c.setCustomImage(false);
+        return campaigns.save(c);
+    }
+
+    public CampaignImage image(String role, Long id) {
+        owned(role, id);
+        return images.findByCampaignId(id).orElseThrow(() -> new IllegalArgumentException("No image attached"));
+    }
+
     @Transactional
     public void delete(String role, Long id) {
         owned(role, id);
         if (running.contains(id)) throw new IllegalArgumentException("Stop the campaign before deleting it");
         recipients.deleteByCampaignId(id);
+        images.deleteByCampaignId(id);
         campaigns.deleteById(id);
     }
 
@@ -193,11 +226,12 @@ public class CampaignService {
         String stopNote = null;
         try {
             Campaign c = get(id);
+            CampaignImage img = Boolean.TRUE.equals(c.getCustomImage()) ? images.findByCampaignId(id).orElse(null) : null;
             for (CampaignRecipient r : recipients.findByCampaignIdAndStatusOrderByIdAsc(id, "PENDING")) {
                 if (stopRequested.contains(id)) { stopNote = "Stopped by you"; break; }
                 if (!gateway.connected()) { stopNote = "WhatsApp got disconnected — reconnect and press Resume"; break; }
                 try {
-                    gateway.send(r.getPhone(), personalise(c.getMessage(), r.getName()), c.getCard());
+                    gateway.send(r.getPhone(), personalise(c.getMessage(), r.getName()), c.getCard(), img == null ? null : img.getData(), img == null ? null : img.getContentType());
                     r.setStatus("SENT"); r.setSentAt(LocalDateTime.now()); r.setError(null);
                 } catch (RuntimeException e) {
                     r.setStatus("FAILED"); r.setError(e.getMessage());
