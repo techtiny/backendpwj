@@ -103,6 +103,10 @@ public class AppUser {
     /** Roles that never check in: HR marks their attendance by hand (Present / Half Day / Absent) on the HR Dashboard. */
     public static final java.util.Set<Role> MANUAL_ATTENDANCE_ROLES = java.util.EnumSet.of(Role.OFFICE_STAFF);
 
+    /** Roles that can see and edit a project's Operations → Budget (CEO, VP, OH, Planning, Admin/Accounts).
+     *  Keep in sync with BUDGET_ROLES in frontend/src/operations/ProjectBudget.jsx. */
+    public static final java.util.Set<Role> BUDGET_ROLES = java.util.EnumSet.of(Role.CEO, Role.VP, Role.OH, Role.ADMIN, Role.COSTING_PLANNING_ENGINEER);
+
     public enum Role {
         ADMIN, ENGINEER, PROCUREMENT, VP, OH, CEO, PROJECT_MANAGER, PROCUREMENT_ENGINEER, COSTING_PLANNING_ENGINEER, BILLING_ENGINEER,
         /** Office helper on the payroll — no app work, no check-in; HR marks attendance manually. */

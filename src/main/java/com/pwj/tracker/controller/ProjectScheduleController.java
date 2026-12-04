@@ -34,6 +34,7 @@ public class ProjectScheduleController {
     private final ProjectScheduleRepository scheduleRepository;
     private final ScheduleActivityRepository activityRepository;
     private final ScheduleRevisionRepository revisionRepository;
+    private final com.pwj.tracker.repository.CashFlowEntryRepository cashFlowRepository;
     private final ObjectMapper mapper;
 
     @GetMapping
@@ -189,14 +190,24 @@ public class ProjectScheduleController {
         activityRepository.deleteByProjectId(projectId);
         activityRepository.flush();
         List<ScheduleActivity> copies = new ArrayList<>();
+        List<Long> oldIds = new ArrayList<>();
         int i = 0;
         for (ScheduleActivity a : snap.getActivities()) {
+            oldIds.add(a.getId());
             a.setId(null);
             a.setProjectId(projectId);
             a.setSortOrder(i++);
             copies.add(a);
         }
         activityRepository.saveAll(copies);
+
+        // Cash Flow amounts are keyed by activity id: move them onto the restored copies; drop the
+        // ones whose activity isn't part of the restored revision.
+        Map<Long, Long> idMap = new HashMap<>();
+        for (int k = 0; k < copies.size(); k++) if (oldIds.get(k) != null) idMap.put(oldIds.get(k), copies.get(k).getId());
+        var cash = cashFlowRepository.findByProjectIdOrderByWeekStartAscIdAsc(projectId);
+        cashFlowRepository.deleteAll(cash.stream().filter(c -> !idMap.containsKey(c.getActivityId())).toList());
+        cash.stream().filter(c -> idMap.containsKey(c.getActivityId())).forEach(c -> c.setActivityId(idMap.get(c.getActivityId())));
         return ApiResponse.ok("Schedule restored to Rev " + no, load(projectId));
     }
 
