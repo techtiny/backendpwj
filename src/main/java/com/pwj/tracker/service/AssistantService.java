@@ -252,7 +252,7 @@ public class AssistantService {
                 new String[]{"partially issued", "some vendors", "not all vendors", "some approved", "few vendors"},
                 "If a PO/WO/JO is split across multiple vendors and only some are VP-approved so far:",
                 new String[]{
-                        "It shows a \"⚠️ Partially Issued\" badge instead of a plain \"Doc Issued\" badge",
+                        "It shows a \"⚠️ Partially Issued\" badge instead of a plain \"PO Issued\" / \"WO Issued\" / \"JO Issued\" badge",
                         "Each vendor's sub-document is tracked and approved independently",
                         "The document is only fully \"Issued\" once every vendor's portion is VP-approved"
                 }, null));
