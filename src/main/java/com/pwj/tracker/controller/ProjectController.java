@@ -139,8 +139,8 @@ public class ProjectController {
         if (req.getQuoteValue()        != null) project.setQuoteValue(req.getQuoteValue());
         if (req.getQuoteGstPct()          != null) project.setQuoteGstPct(req.getQuoteGstPct());
         if (req.getQuoteDocUrl()          != null) project.setQuoteDocUrl(req.getQuoteDocUrl());
-        if (req.getBoqDocUrl()            != null) project.setBoqDocUrl(req.getBoqDocUrl());
-        if (req.getBoqFileName()          != null) project.setBoqFileName(req.getBoqFileName());
+        if (req.getBoqDocUrl()            != null) project.setBoqDocUrl(req.getBoqDocUrl().isBlank() ? null : req.getBoqDocUrl()); // "" = BOQ deleted (Sales → BOQ)
+        if (req.getBoqFileName()          != null) project.setBoqFileName(req.getBoqFileName().isBlank() ? null : req.getBoqFileName());
         if (req.getBoqUsedLabels()        != null) project.setBoqUsedLabels(req.getBoqUsedLabels());
         if (req.getBoqAdditionalItems()   != null) project.setBoqAdditionalItems(req.getBoqAdditionalItems());
         if (req.getAdditionalWoValue()       != null) project.setAdditionalWoValue(req.getAdditionalWoValue());
