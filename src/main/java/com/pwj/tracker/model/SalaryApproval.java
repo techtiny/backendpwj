@@ -7,8 +7,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.time.LocalDateTime;
 
 /**
- * Release approval for one month's salary sheet: Admin approves first, then OH and VP each approve on their own
- * (independent of each other), then the CEO gives the final approval — which releases the month (locks edits, enables payslips, notifies employees).
+ * Release approval for one month's salary sheet: Admin approves first, then OH, then VP (after OH)
+ * then the CEO gives the final approval — which releases the month (locks edits, enables payslips, notifies employees).
  * Any rejection, or any change to the sheet before release, sends the chain back to Admin.
  */
 @Entity

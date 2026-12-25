@@ -98,7 +98,7 @@ public class HrNotificationService {
             add(out, "advance-pay", n, "approved salary advance", "to mark as paid", "hr", "advance");
         }
 
-        // Salary sheet approvals (Admin → OH and VP → CEO) for payroll months whose cycle has ended and aren't released yet
+        // Salary sheet approvals (Admin → OH → VP → CEO) for payroll months whose cycle has ended and aren't released yet
         LocalDate today = LocalDate.now(IST);
         for (int back = 0; back <= 2; back++) {
             LocalDate m = today.withDayOfMonth(1).minusMonths(back);
@@ -112,7 +112,7 @@ public class HrNotificationService {
             boolean mine = switch (role) {
                 case ADMIN -> !admin;
                 case OH -> admin && !oh;
-                case VP -> admin && !vp;
+                case VP -> admin && oh && !vp;   // VP approves after OH
                 case CEO -> oh && vp;
                 default -> false;
             };

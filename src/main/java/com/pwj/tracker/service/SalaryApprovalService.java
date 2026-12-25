@@ -61,7 +61,9 @@ public class SalaryApprovalService {
             if (Boolean.TRUE.equals(a.getOhApproved())) throw new RuntimeException("OH has already approved");
             a.setOhApproved(true); a.setOhBy(actor.getFullName()); a.setOhAt(now);
         } else if (role == AppUser.Role.VP) {
+            // Strict chain: Admin → OH → VP → CEO. The VP approves only after OH.
             if (Boolean.TRUE.equals(a.getVpApproved())) throw new RuntimeException("VP has already approved");
+            if (!Boolean.TRUE.equals(a.getOhApproved())) throw new RuntimeException("OH must approve before the VP");
             a.setVpApproved(true); a.setVpBy(actor.getFullName()); a.setVpAt(now);
         } else if (role == AppUser.Role.CEO) {
             if (!Boolean.TRUE.equals(a.getOhApproved()) || !Boolean.TRUE.equals(a.getVpApproved()))
@@ -69,7 +71,7 @@ public class SalaryApprovalService {
             a.setCeoApproved(true); a.setCeoBy(actor.getFullName()); a.setCeoAt(now);
             a.setReleased(true); a.setReleasedAt(now);
         } else {
-            throw new RuntimeException("Admin has already approved — waiting for OH, VP and then the CEO");
+            throw new RuntimeException("Admin has already approved — waiting for OH, then VP, then the CEO");
         }
         a.setRejectedBy(null); a.setRejectedRole(null); a.setRejectRemark(null); a.setRejectedAt(null);
         SalaryApproval saved = repo.save(a);
@@ -92,10 +94,10 @@ public class SalaryApprovalService {
         AppUser.Role role = actor.getRole();
         boolean admin = Boolean.TRUE.equals(a.getAdminApproved());
         boolean oh = Boolean.TRUE.equals(a.getOhApproved()), vp = Boolean.TRUE.equals(a.getVpApproved());
-        // Anyone whose turn it is may send the sheet back: OH / VP while their own approval is pending, the CEO at the end.
+        // Whoever's turn it is may send the sheet back: OH after Admin, VP after OH, the CEO at the end.
         boolean allowed = !admin ? role == AppUser.Role.ADMIN
                 : role == AppUser.Role.OH ? !oh
-                : role == AppUser.Role.VP ? !vp
+                : role == AppUser.Role.VP ? oh && !vp
                 : role == AppUser.Role.CEO && oh && vp;
         if (!allowed) throw new RuntimeException("It is not your turn to review this month's salary");
         clear(a);
