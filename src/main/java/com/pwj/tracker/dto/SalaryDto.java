@@ -68,7 +68,11 @@ public class SalaryDto {
         public BigDecimal gross, basic, hra, otherAllowance, totalGross;
         public BigDecimal pf, pt, totalDed, takeHome, employer, ctc;
         public BigDecimal advanceDeduction;  // this month's advance instalment(s), already inside totalDed
-        public BigDecimal otherDeduction;    // HR's other deduction for the month (Adjust), already inside totalDed
+        public BigDecimal otherDeduction;    // this month's deductions (Deduction / Addition entries), already inside totalDed
+        public BigDecimal additionTotal;     // this month's additions — added to take home
+        public BigDecimal netAdjustment;     // additions − deductions (the Deduction / Addition column)
+        public java.util.List<java.util.Map<String, Object>> adjustmentItems;
+        public String adjustmentSummary;     // one line, for the export
         public String otherDeductionNote;
         public Boolean onHold;               // salary on hold this month
         public String holdReason, holdBy, holdReleasedBy, holdReleaseRemark;
@@ -90,12 +94,19 @@ public class SalaryDto {
     }
 
     @Data @NoArgsConstructor @AllArgsConstructor
+    public static class AdjustmentItemRequest {
+        public String type;          // DEDUCTION | ADDITION
+        public BigDecimal amount;
+        public String comment;
+        public String username;      // who is editing — only Admin may
+        public String actionBy;
+    }
+
+    @Data @NoArgsConstructor @AllArgsConstructor
     public static class AdjustmentRequest {
         public BigDecimal extraWorkingDays;
         public BigDecimal manualLopDays;
         public BigDecimal manualWorkingDays;
-        public BigDecimal otherDeduction;
-        public String otherDeductionNote;
         public String remarks;
         public Boolean finalized;
         public String actionBy;

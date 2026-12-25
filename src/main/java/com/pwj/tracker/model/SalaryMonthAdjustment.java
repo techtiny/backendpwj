@@ -50,6 +50,11 @@ public class SalaryMonthAdjustment {
     @Column(name = "other_deduction", precision = 12, scale = 2)
     private BigDecimal otherDeduction;
 
+    /** This month's deductions and additions, each with a comment — JSON
+     *  [{id, type: DEDUCTION|ADDITION, amount, comment, by, at}]. Flat amounts, not prorated. */
+    @Column(name = "adjustment_items", columnDefinition = "TEXT")
+    private String adjustmentItems;
+
     /** What the other deduction is for — shown on the sheet and the payslip. */
     @Column(name = "other_deduction_note", length = 200)
     private String otherDeductionNote;

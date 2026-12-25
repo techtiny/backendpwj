@@ -100,6 +100,29 @@ public class SalaryController {
                 payoutService.setHold(userId, year, month, hold, reason, username)));
     }
 
+    /** POST /api/v1/hr/salary/sheet/{userId}/items?year=&month= — Admin: add a deduction / addition with a comment. */
+    @PostMapping("/sheet/{userId}/items")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> addItem(
+            @PathVariable Long userId, @RequestParam int year, @RequestParam int month,
+            @RequestBody SalaryDto.AdjustmentItemRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok("Entry added", salaryService.addAdjustmentItem(userId, year, month, req)));
+    }
+
+    /** GET /api/v1/hr/salary/items?linkedUsername=&year=&month=&viewer= — Employee Master profile view (reviewers). */
+    @GetMapping("/items")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> itemsFor(
+            @RequestParam String linkedUsername, @RequestParam int year, @RequestParam int month, @RequestParam String viewer) {
+        return ResponseEntity.ok(ApiResponse.ok("OK", salaryService.adjustmentItemsFor(linkedUsername, year, month, viewer)));
+    }
+
+    /** DELETE /api/v1/hr/salary/sheet/{userId}/items/{itemId}?year=&month=&username=&actionBy= — Admin. */
+    @DeleteMapping("/sheet/{userId}/items/{itemId}")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> removeItem(
+            @PathVariable Long userId, @PathVariable String itemId, @RequestParam int year, @RequestParam int month,
+            @RequestParam String username, @RequestParam(required = false) String actionBy) {
+        return ResponseEntity.ok(ApiResponse.ok("Entry removed", salaryService.removeAdjustmentItem(userId, year, month, itemId, username, actionBy)));
+    }
+
     /** PATCH /api/v1/hr/salary/sheet/{userId}?year=&month= — HR override for one employee's month. */
     @PatchMapping("/sheet/{userId}")
     public ResponseEntity<ApiResponse<SalaryDto.SheetRow>> adjust(

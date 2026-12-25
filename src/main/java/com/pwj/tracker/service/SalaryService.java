@@ -135,6 +135,109 @@ public class SalaryService {
 
     /** Only Admin edits the sheet, and only while it isn't in review or released: once Admin approves it, it is locked
      *  until OH / VP / CEO rejects it (back to Admin) or the CEO releases it. */
+    /** This month's Deduction / Addition entries. An older single "other deduction" shows as the first entry. */
+    @SuppressWarnings("unchecked")
+    static List<Map<String, Object>> adjustmentItemsOf(SalaryMonthAdjustment a) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (a == null) return out;
+        if (a.getOtherDeduction() != null && a.getOtherDeduction().signum() > 0) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", "legacy"); m.put("type", "DEDUCTION"); m.put("amount", a.getOtherDeduction());
+            m.put("comment", a.getOtherDeductionNote() != null ? a.getOtherDeductionNote() : "Other deduction");
+            m.put("by", a.getUpdatedBy()); m.put("at", a.getUpdatedAt() != null ? a.getUpdatedAt().toString() : null);
+            out.add(m);
+        }
+        if (a.getAdjustmentItems() != null && !a.getAdjustmentItems().isBlank()) {
+            try { out.addAll(new com.fasterxml.jackson.databind.ObjectMapper().readValue(a.getAdjustmentItems(), List.class)); }
+            catch (Exception ignored) { }
+        }
+        return out;
+    }
+
+    /** Admin adds a deduction or an addition (amount + comment) to one employee's month. */
+    @Transactional
+    public Map<String, Object> addAdjustmentItem(Long userId, int year, int month, SalaryDto.AdjustmentItemRequest req) {
+        requireSheetEditor(req.getUsername(), year, month);
+        String type = req.getType() == null ? "" : req.getType().trim().toUpperCase();
+        if (!type.equals("DEDUCTION") && !type.equals("ADDITION")) throw new RuntimeException("Choose Deduction or Addition");
+        if (req.getAmount() == null || req.getAmount().signum() <= 0) throw new RuntimeException("Enter an amount greater than 0");
+        String comment = req.getComment() == null ? "" : req.getComment().trim();
+        if (comment.isEmpty()) throw new RuntimeException("Enter a comment for the " + type.toLowerCase());
+        if (comment.length() > 300) comment = comment.substring(0, 300);
+        SalaryMonthAdjustment a = adjustmentRepo.findByUserIdAndYearAndMonth(userId, year, month)
+                .orElseGet(() -> SalaryMonthAdjustment.builder().userId(userId).year(year).month(month).finalized(false).build());
+        List<Map<String, Object>> list = storedItems(a);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", java.util.UUID.randomUUID().toString());
+        m.put("type", type); m.put("amount", money(req.getAmount())); m.put("comment", comment);
+        m.put("by", req.getActionBy()); m.put("at", java.time.LocalDateTime.now().toString());
+        list.add(m);
+        a.setAdjustmentItems(writeItems(list));
+        a.setUpdatedBy(req.getActionBy());
+        adjustmentRepo.save(a);
+        return itemsView(userId, year, month, a, req.getUsername());
+    }
+
+    /** Admin removes one entry ("legacy" = the older single other deduction). */
+    @Transactional
+    public Map<String, Object> removeAdjustmentItem(Long userId, int year, int month, String itemId, String username, String actionBy) {
+        requireSheetEditor(username, year, month);
+        SalaryMonthAdjustment a = adjustmentRepo.findByUserIdAndYearAndMonth(userId, year, month)
+                .orElseThrow(() -> new RuntimeException("Nothing to remove"));
+        if ("legacy".equals(itemId)) {
+            a.setOtherDeduction(null); a.setOtherDeductionNote(null);
+        } else {
+            List<Map<String, Object>> list = storedItems(a);
+            if (!list.removeIf(m -> itemId != null && itemId.equals(m.get("id")))) throw new RuntimeException("Entry not found");
+            a.setAdjustmentItems(writeItems(list));
+        }
+        a.setUpdatedBy(actionBy);
+        adjustmentRepo.save(a);
+        return itemsView(userId, year, month, a, username);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> storedItems(SalaryMonthAdjustment a) {
+        if (a.getAdjustmentItems() == null || a.getAdjustmentItems().isBlank()) return new ArrayList<>();
+        try { return new ArrayList<>(new com.fasterxml.jackson.databind.ObjectMapper().readValue(a.getAdjustmentItems(), List.class)); }
+        catch (Exception e) { return new ArrayList<>(); }
+    }
+
+    private String writeItems(List<Map<String, Object>> list) {
+        try { return list.isEmpty() ? null : new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(list); }
+        catch (Exception e) { throw new RuntimeException("Could not save the entry"); }
+    }
+
+    /** Employee Master profile: one person's Deduction / Addition entries for a month, by their login. Reviewers only. */
+    public Map<String, Object> adjustmentItemsFor(String linkedUsername, int year, int month, String viewer) {
+        AppUser v = userRepo.findByUsernameAndActiveTrue(viewer == null ? "" : viewer).orElseThrow(() -> new RuntimeException("Not signed in"));
+        if (!java.util.EnumSet.of(AppUser.Role.ADMIN, AppUser.Role.VP, AppUser.Role.OH, AppUser.Role.CEO).contains(v.getRole()))
+            throw new RuntimeException("Not allowed");
+        AppUser u = userRepo.findByUsername(linkedUsername == null ? "" : linkedUsername)
+                .orElseThrow(() -> new RuntimeException("This employee has no app login linked"));
+        return itemsView(u.getId(), year, month, adjustmentRepo.findByUserIdAndYearAndMonth(u.getId(), year, month).orElse(null), viewer);
+    }
+
+    private Map<String, Object> itemsView(Long userId, int year, int month, SalaryMonthAdjustment a, String viewer) {
+        List<Map<String, Object>> items = adjustmentItemsOf(a);
+        BigDecimal ded = BigDecimal.ZERO, add = BigDecimal.ZERO;
+        for (Map<String, Object> it : items) {
+            BigDecimal amt = new BigDecimal(String.valueOf(it.get("amount")));
+            if ("ADDITION".equals(it.get("type"))) add = add.add(amt); else ded = ded.add(amt);
+        }
+        String lockedWhy = null;
+        AppUser v = userRepo.findByUsernameAndActiveTrue(viewer == null ? "" : viewer).orElse(null);
+        if (v == null || v.getRole() != AppUser.Role.ADMIN) lockedWhy = "Only Admin can add or remove entries.";
+        else if (approvalService.isReleased(year, month)) lockedWhy = "This month's salary is released — entries are locked.";
+        else if (approvalService.isLockedForReview(year, month)) lockedWhy = "The salary sheet is in review — entries open again only if OH, VP or the CEO rejects it.";
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("userId", userId); out.put("year", year); out.put("month", month);
+        out.put("items", items);
+        out.put("deductionTotal", money(ded)); out.put("additionTotal", money(add)); out.put("netAdjustment", money(add.subtract(ded)));
+        out.put("editable", lockedWhy == null); out.put("lockedWhy", lockedWhy);
+        return out;
+    }
+
     @SuppressWarnings("unchecked")
     static java.util.List<java.util.Map<String, Object>> holdLogOf(SalaryMonthAdjustment a) {
         if (a == null || a.getHoldLog() == null || a.getHoldLog().isBlank()) return java.util.List.of();
@@ -201,11 +304,7 @@ public class SalaryService {
         a.setExtraWorkingDays(req.getExtraWorkingDays());
         a.setManualLopDays(req.getManualLopDays());
         a.setManualWorkingDays(req.getManualWorkingDays());
-        BigDecimal other = req.getOtherDeduction();
-        if (other != null && other.signum() < 0) throw new RuntimeException("Other deduction can't be negative");
-        a.setOtherDeduction(other != null && other.signum() == 0 ? null : other);
-        String note = req.getOtherDeductionNote() == null ? null : req.getOtherDeductionNote().trim();
-        a.setOtherDeductionNote(a.getOtherDeduction() == null || note == null || note.isEmpty() ? null : note.length() > 200 ? note.substring(0, 200) : note);
+        // Deductions / additions are entered as Deduction / Addition entries (addAdjustmentItem), not here.
         a.setRemarks(req.getRemarks());
         if (req.getFinalized() != null) a.setFinalized(req.getFinalized());
         a.setUpdatedBy(req.getActionBy());
@@ -304,8 +403,19 @@ public class SalaryService {
         BigDecimal aPf = money(fPf.multiply(factor));      // PF prorates with attendance
         BigDecimal aPt = fPt;                              // PT is a flat monthly figure
         BigDecimal aAdvance = money(advanceService.deductionFor(u.getUsername(), year, month)); // flat monthly instalment — not prorated
-        BigDecimal aOther = money(a != null && a.getOtherDeduction() != null ? a.getOtherDeduction() : BigDecimal.ZERO); // flat — not prorated
+        // Deduction / Addition entries for the month (plus any older single "other deduction") — flat, not prorated.
+        List<Map<String, Object>> items = adjustmentItemsOf(a);
+        BigDecimal aOther = BigDecimal.ZERO, aAddition = BigDecimal.ZERO;
+        for (Map<String, Object> it : items) {
+            BigDecimal amt = new BigDecimal(String.valueOf(it.get("amount")));
+            if ("ADDITION".equals(it.get("type"))) aAddition = aAddition.add(amt); else aOther = aOther.add(amt);
+        }
+        aOther = money(aOther); aAddition = money(aAddition);
         BigDecimal aTotalDed = aPf.add(aPt).add(aAdvance).add(aOther);
+        String adjSummary = items.stream()
+                .map(it -> ("ADDITION".equals(it.get("type")) ? "+" : "−") + strip(new BigDecimal(String.valueOf(it.get("amount")))).toPlainString()
+                        + " " + it.get("comment"))
+                .collect(Collectors.joining("; "));
         BigDecimal aEmployer = aPf;
 
         String remarks = a != null && a.getRemarks() != null && !a.getRemarks().isBlank()
@@ -332,13 +442,15 @@ public class SalaryService {
                 .otherAllowance(pct(aGross, OTHER_PCT)).totalGross(aGross)
                 .pf(aPf).pt(aPt).advanceDeduction(aAdvance)
                 .otherDeduction(aOther).otherDeductionNote(a != null ? a.getOtherDeductionNote() : null)
+                .additionTotal(aAddition).netAdjustment(money(aAddition.subtract(aOther)))
+                .adjustmentItems(items).adjustmentSummary(adjSummary)
                 .onHold(a != null && Boolean.TRUE.equals(a.getOnHold()))
                 .holdReason(a != null ? a.getHoldReason() : null).holdBy(a != null ? a.getHoldBy() : null).holdAt(a != null ? a.getHoldAt() : null)
                 .holdReleasedBy(a != null ? a.getHoldReleasedBy() : null).holdReleasedAt(a != null ? a.getHoldReleasedAt() : null)
                 .holdReleaseRemark(a != null ? a.getHoldReleaseRemark() : null)
                 .holdLog(holdLogOf(a))
                 .payoutState(payoutLineRepo.findByYearAndMonthAndUserId(year, month, u.getId()).map(SalaryService::payoutStateOf).orElse(null))
-                .totalDed(aTotalDed).takeHome(money(aGross.subtract(aTotalDed)))
+                .totalDed(aTotalDed).takeHome(money(aGross.subtract(aTotalDed).add(aAddition)))
                 .employer(aEmployer).ctc(money(aGross.add(aEmployer)))
                 .remarks(remarks)
                 .finalized(a != null && Boolean.TRUE.equals(a.getFinalized()))
