@@ -10,4 +10,8 @@ public interface SalaryPayoutLineRepository extends JpaRepository<SalaryPayoutLi
     List<SalaryPayoutLine> findByYearAndMonthOrderByFullNameAsc(Integer year, Integer month);
 
     boolean existsByYearAndMonth(Integer year, Integer month);
+
+    java.util.Optional<SalaryPayoutLine> findByYearAndMonthAndUserId(Integer year, Integer month, Long userId);
+
+    long countByLateStatus(String lateStatus);
 }

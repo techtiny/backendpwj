@@ -42,6 +42,7 @@ public class HrNotificationService {
     private final EmployeeService employeeService;
     private final SalaryStatementRequestRepository statementRepo;
     private final ResignationService resignationService;
+    private final SalaryPayoutLineRepository payoutLineRepo;
 
     public List<Map<String, Object>> forUser(String username) {
         AppUser u = userRepo.findByUsernameAndActiveTrue(username == null ? "" : username)
@@ -125,6 +126,8 @@ public class HrNotificationService {
         if (role == AppUser.Role.VP) {
             long n = salaryApprovalRepo.findByPayoutStatusIsNotNull().stream().filter(a -> "PENDING".equals(a.getPayoutStatus())).count();
             if (n > 0) out.add(item("salary-pay", n, n == 1 ? "1 salary payment" : n + " salary payments", "awaiting your approval in Accounts → Weekly Payments → Team Payments", "account", "payments"));
+            long late = payoutLineRepo.countByLateStatus("PENDING");
+            if (late > 0) out.add(item("salary-late", late, late == 1 ? "1 salary released from hold" : late + " salaries released from hold", "awaiting your approval in Accounts → Weekly Payments → Team Payments", "account", "payments"));
         }
 
         // Performance feedback: reviewers decide appeals and rate; employees accept or appeal their own comments

@@ -34,7 +34,8 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
 
     List<Attendance> findByUsernameInOrderByWorkDateDescCheckInTimeDesc(List<String> usernames);
 
-    /** Records from past days where employee checked in but never checked out */
-    @Query("SELECT a FROM Attendance a WHERE a.checkOutTime IS NULL AND a.workDate < :today ORDER BY a.workDate DESC, a.fullName ASC")
+    /** Records from past days where employee checked in but never checked out. A check-in is required — manually
+     *  marked days (Office Staff: no check-in / check-out at all) must never be swept up and turned ABSENT. */
+    @Query("SELECT a FROM Attendance a WHERE a.checkInTime IS NOT NULL AND a.checkOutTime IS NULL AND a.workDate < :today ORDER BY a.workDate DESC, a.fullName ASC")
     List<Attendance> findIncompleteBeforeDate(@Param("today") LocalDate today);
 }

@@ -29,6 +29,18 @@ public class SalaryPayoutController {
         return ResponseEntity.ok(ApiResponse.ok("Approved", service.approve(year, month, body.get("username"))));
     }
 
+    /** POST /api/v1/hr/salary/payouts/{year}/{month}/late/{userId}/approve — VP only: a salary released from hold after the month was paid. */
+    @PostMapping("/{year}/{month}/late/{userId}/approve")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> approveLate(@PathVariable int year, @PathVariable int month, @PathVariable Long userId, @RequestBody Map<String, String> body) {
+        return ResponseEntity.ok(ApiResponse.ok("Approved", service.approveLate(year, month, userId, body.get("username"))));
+    }
+
+    /** POST /api/v1/hr/salary/payouts/{year}/{month}/late/{userId}/reject — VP only. body: { username, remark } */
+    @PostMapping("/{year}/{month}/late/{userId}/reject")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> rejectLate(@PathVariable int year, @PathVariable int month, @PathVariable Long userId, @RequestBody Map<String, String> body) {
+        return ResponseEntity.ok(ApiResponse.ok("Rejected", service.rejectLate(year, month, userId, body.get("username"), body.get("remark"))));
+    }
+
     /** POST /api/v1/hr/salary/payouts/{year}/{month}/reject — VP only. body: { username, remark } */
     @PostMapping("/{year}/{month}/reject")
     public ResponseEntity<ApiResponse<Map<String, Object>>> reject(@PathVariable int year, @PathVariable int month, @RequestBody Map<String, String> body) {

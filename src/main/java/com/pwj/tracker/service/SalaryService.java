@@ -59,6 +59,7 @@ public class SalaryService {
     private final AttendanceRepository attendanceRepo;
     private final SalaryApprovalService approvalService;
     private final SalaryAdvanceService advanceService;
+    private final com.pwj.tracker.repository.SalaryPayoutLineRepository payoutLineRepo;
 
     // ── Salary structures ────────────────────────────────────────────────
 
@@ -134,6 +135,19 @@ public class SalaryService {
 
     /** Only Admin edits the sheet, and only while it isn't in review or released: once Admin approves it, it is locked
      *  until OH / VP / CEO rejects it (back to Admin) or the CEO releases it. */
+    @SuppressWarnings("unchecked")
+    static java.util.List<java.util.Map<String, Object>> holdLogOf(SalaryMonthAdjustment a) {
+        if (a == null || a.getHoldLog() == null || a.getHoldLog().isBlank()) return java.util.List.of();
+        try { return new com.fasterxml.jackson.databind.ObjectMapper().readValue(a.getHoldLog(), java.util.List.class); }
+        catch (Exception e) { return java.util.List.of(); }
+    }
+
+    static String payoutStateOf(com.pwj.tracker.model.SalaryPayoutLine l) {
+        if (Boolean.TRUE.equals(l.getHeld())) return "HELD";
+        if (Boolean.TRUE.equals(l.getLateRelease())) return "LATE_" + (l.getLateStatus() == null ? "PENDING" : l.getLateStatus());
+        return "IN_BATCH";
+    }
+
     private void requireSheetEditor(String username, int year, int month) {
         AppUser u = userRepo.findByUsernameAndActiveTrue(username == null ? "" : username)
                 .orElseThrow(() -> new RuntimeException("Not signed in"));
@@ -160,7 +174,13 @@ public class SalaryService {
                 .collect(Collectors.toMap(SalaryMonthAdjustment::getUserId, a -> a));
 
         List<SalaryDto.SheetRow> rows = new ArrayList<>();
-        for (AppUser u : userRepo.findAllByActiveTrue()) {
+        // Everyone active, plus anyone marked exited whose last working day falls in (or after) this cycle — they are
+        // still owed the days they worked. Exiting blocks the login, so they are no longer "active".
+        Map<Long, AppUser> people = new LinkedHashMap<>();
+        for (AppUser u : userRepo.findAllByActiveTrue()) people.put(u.getId(), u);
+        for (AppUser u : userRepo.findByExitedTrueOrderByExitDateDesc())
+            if (u.getExitDate() != null && !u.getExitDate().isBefore(monthStart)) people.putIfAbsent(u.getId(), u);
+        for (AppUser u : people.values()) {
             if (u.getRole() == AppUser.Role.CEO) continue;
             EmployeeSalary s = salaryRepo
                     .findFirstByUserIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDescIdDesc(u.getId(), monthEnd)
@@ -241,20 +261,26 @@ public class SalaryService {
     private SalaryDto.SheetRow compute(AppUser u, EmployeeSalary s, int year, int month,
                                        LocalDate monthStart, LocalDate monthEnd, SalaryMonthAdjustment a) {
         int daysInMonth = (int) (java.time.temporal.ChronoUnit.DAYS.between(monthStart, monthEnd) + 1);
+        // Exited inside this cycle ⇒ paid up to the last working day only; nothing after it counts (no LOP for the
+        // days after leaving, no leave, no extra days).
+        boolean exitedInCycle = Boolean.TRUE.equals(u.getExited()) && u.getExitDate() != null
+                && !u.getExitDate().isBefore(monthStart) && u.getExitDate().isBefore(monthEnd);
+        LocalDate payEnd = exitedInCycle ? u.getExitDate() : monthEnd;
+        int payDays = (int) (java.time.temporal.ChronoUnit.DAYS.between(monthStart, payEnd) + 1);
 
-        Set<LocalDate> holidays = holidayRepo.findByDateBetweenOrderByDateAsc(monthStart, monthEnd)
+        Set<LocalDate> holidays = holidayRepo.findByDateBetweenOrderByDateAsc(monthStart, payEnd)
                 .stream().map(Holiday::getDate).collect(Collectors.toSet());
-        BigDecimal leaveDays = approvedLeaveDaysInMonth(u.getUsername(), monthStart, monthEnd, holidays);
-        List<LocalDate> unauthorizedDates = unauthorizedAbsenceDates(u, monthStart, monthEnd, holidays);
+        BigDecimal leaveDays = approvedLeaveDaysInMonth(u.getUsername(), monthStart, payEnd, holidays);
+        List<LocalDate> unauthorizedDates = unauthorizedAbsenceDates(u, monthStart, payEnd, holidays);
         BigDecimal unauthorizedDays = BigDecimal.valueOf(unauthorizedDates.size());
         // Unauthorized no-shows skip the free-CL grace entirely, and cost 1.5 LOP days each —
         // stricter than leave that was actually applied for.
-        BigDecimal manualLop = manualMarkedLop(u, monthStart, monthEnd, holidays);
+        BigDecimal manualLop = manualMarkedLop(u, monthStart, payEnd, holidays);
         BigDecimal computedLop = leaveDays.subtract(BigDecimal.valueOf(FREE_CL_PER_MONTH)).max(BigDecimal.ZERO)
                 .add(unauthorizedDays.multiply(UNAUTHORIZED_LOP_MULTIPLIER))
                 .add(manualLop);
 
-        BigDecimal autoExtra = autoExtraWorkingDays(u, monthStart, monthEnd, holidays);
+        BigDecimal autoExtra = autoExtraWorkingDays(u, monthStart, payEnd, holidays);
         BigDecimal extra = a != null && a.getExtraWorkingDays() != null ? a.getExtraWorkingDays() : autoExtra;
         BigDecimal lop = a != null && a.getManualLopDays() != null ? a.getManualLopDays() : computedLop;
 
@@ -262,7 +288,7 @@ public class SalaryService {
         if (a != null && a.getManualWorkingDays() != null) {
             workingDays = a.getManualWorkingDays();
         } else {
-            workingDays = BigDecimal.valueOf(daysInMonth).subtract(lop).add(extra);
+            workingDays = BigDecimal.valueOf(payDays).subtract(lop).add(extra);
         }
         workingDays = workingDays.max(BigDecimal.ZERO).min(BigDecimal.valueOf(daysInMonth));
 
@@ -286,6 +312,9 @@ public class SalaryService {
                 ? a.getRemarks() : manualLop.signum() > 0 && leaveDays.signum() == 0 && unauthorizedDays.signum() == 0
                     ? strip(lop).toPlainString() + " LOP — absent / half days marked by HR"
                     : autoRemark(leaveDays, lop, unauthorizedDays) + (manualLop.signum() > 0 ? " + " + strip(manualLop).toPlainString() + " LOP marked by HR" : "");
+        if (exitedInCycle && (a == null || a.getRemarks() == null || a.getRemarks().isBlank()))
+            remarks = "Exited — last working day " + payEnd.format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy"))
+                    + ", paid " + payDays + " of " + daysInMonth + " days" + (remarks == null || remarks.isBlank() ? "" : " · " + remarks);
 
         return SalaryDto.SheetRow.builder()
                 .userId(u.getId()).employeeNumber(u.getEmployeeNumber()).name(u.getFullName())
@@ -302,7 +331,14 @@ public class SalaryService {
                 .gross(aGross).basic(pct(aGross, BASIC_PCT)).hra(pct(aGross, HRA_PCT))
                 .otherAllowance(pct(aGross, OTHER_PCT)).totalGross(aGross)
                 .pf(aPf).pt(aPt).advanceDeduction(aAdvance)
-                .otherDeduction(aOther).otherDeductionNote(a != null ? a.getOtherDeductionNote() : null).totalDed(aTotalDed).takeHome(money(aGross.subtract(aTotalDed)))
+                .otherDeduction(aOther).otherDeductionNote(a != null ? a.getOtherDeductionNote() : null)
+                .onHold(a != null && Boolean.TRUE.equals(a.getOnHold()))
+                .holdReason(a != null ? a.getHoldReason() : null).holdBy(a != null ? a.getHoldBy() : null).holdAt(a != null ? a.getHoldAt() : null)
+                .holdReleasedBy(a != null ? a.getHoldReleasedBy() : null).holdReleasedAt(a != null ? a.getHoldReleasedAt() : null)
+                .holdReleaseRemark(a != null ? a.getHoldReleaseRemark() : null)
+                .holdLog(holdLogOf(a))
+                .payoutState(payoutLineRepo.findByYearAndMonthAndUserId(year, month, u.getId()).map(SalaryService::payoutStateOf).orElse(null))
+                .totalDed(aTotalDed).takeHome(money(aGross.subtract(aTotalDed)))
                 .employer(aEmployer).ctc(money(aGross.add(aEmployer)))
                 .remarks(remarks)
                 .finalized(a != null && Boolean.TRUE.equals(a.getFinalized()))

@@ -46,6 +46,30 @@ public class SalaryPayoutLine {
     @Column(name = "net_pay", nullable = false, precision = 12, scale = 2)
     private BigDecimal netPay;
 
+    /** On hold — kept out of the month's batch (not in its total, bank file or Excel). */
+    @Column(name = "held")
+    private Boolean held;
+
+    /** Released from hold after the month's batch was already approved — paid on its own, after its own VP approval. */
+    @Column(name = "late_release")
+    private Boolean lateRelease;
+
+    /** PENDING / APPROVED / REJECTED — the late release's own VP decision. */
+    @Column(name = "late_status", length = 20)
+    private String lateStatus;
+
+    @Column(name = "late_by", length = 150)
+    private String lateBy;
+
+    @Column(name = "late_at")
+    private LocalDateTime lateAt;
+
+    @Column(name = "late_remark", length = 300)
+    private String lateRemark;
+
+    @Column(name = "released_from_hold_at")
+    private LocalDateTime releasedFromHoldAt;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

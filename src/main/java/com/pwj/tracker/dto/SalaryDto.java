@@ -70,6 +70,11 @@ public class SalaryDto {
         public BigDecimal advanceDeduction;  // this month's advance instalment(s), already inside totalDed
         public BigDecimal otherDeduction;    // HR's other deduction for the month (Adjust), already inside totalDed
         public String otherDeductionNote;
+        public Boolean onHold;               // salary on hold this month
+        public String holdReason, holdBy, holdReleasedBy, holdReleaseRemark;
+        public java.util.List<java.util.Map<String, Object>> holdLog;   // every hold / release, oldest first
+        public java.time.LocalDateTime holdAt, holdReleasedAt;
+        public String payoutState;           // null (not released yet) | IN_BATCH | HELD | LATE_PENDING | LATE_APPROVED | LATE_REJECTED
 
         public String remarks;
         public boolean finalized;

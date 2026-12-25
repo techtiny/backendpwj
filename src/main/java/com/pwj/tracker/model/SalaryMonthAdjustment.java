@@ -54,6 +54,34 @@ public class SalaryMonthAdjustment {
     @Column(name = "other_deduction_note", length = 200)
     private String otherDeductionNote;
 
+    /** Salary on hold for this month — VP / Admin / OH / CEO, any time. A held employee is kept out of the
+     *  month's payment batch until released (see SalaryPayoutService#setHold). */
+    @Column(name = "on_hold")
+    private Boolean onHold;
+
+    @Column(name = "hold_reason", length = 300)
+    private String holdReason;
+
+    @Column(name = "hold_by", length = 150)
+    private String holdBy;
+
+    @Column(name = "hold_at")
+    private LocalDateTime holdAt;
+
+    @Column(name = "hold_released_by", length = 150)
+    private String holdReleasedBy;
+
+    @Column(name = "hold_released_at")
+    private LocalDateTime holdReleasedAt;
+
+    /** Comment given when the salary was released. */
+    @Column(name = "hold_release_remark", length = 300)
+    private String holdReleaseRemark;
+
+    /** Every hold / release for this month, oldest first — JSON [{action, by, role, at, comment}]. */
+    @Column(name = "hold_log", columnDefinition = "TEXT")
+    private String holdLog;
+
     @Column(name = "remarks", length = 500)
     private String remarks;
 

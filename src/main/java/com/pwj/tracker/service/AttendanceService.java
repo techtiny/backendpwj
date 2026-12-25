@@ -263,6 +263,7 @@ public class AttendanceService {
         LocalDate today = LocalDate.now(IST);
         List<Attendance> incomplete = attendanceRepository.findIncompleteBeforeDate(today);
         for (Attendance a : incomplete) {
+            if (a.getCheckInTime() == null) continue;   // a manual mark, not a missed check-out — leave it as HR set it
             if (!"ABSENT".equals(a.getStatus())) {
                 a.setStatus("ABSENT");
                 attendanceRepository.save(a);

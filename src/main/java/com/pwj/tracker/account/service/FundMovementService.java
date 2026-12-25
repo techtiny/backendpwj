@@ -111,6 +111,34 @@ public class FundMovementService {
         repo.save(m);
     }
 
+    /** One employee's salary released from hold after the month was paid — its own Actual Outflow. Idempotent per ref. */
+    @Transactional
+    public void recordLateSalaryOutflow(int year, int month, Long userId, String name, BigDecimal amount, String remarks) {
+        String ref = lateSalaryRef(year, month, userId);
+        if (repo.existsBySourceRef(ref)) return;
+        if (amount == null || amount.signum() <= 0) return;
+        FundMovement m = new FundMovement();
+        m.setDirection("OUTFLOW");
+        m.setMovementDate(LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")));
+        m.setParty("Salary (released from hold) — " + name + " — "
+                + java.time.Month.of(month).getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH) + " " + year);
+        m.setProjectId(null);
+        m.setAmount(amount);
+        m.setMode("Bank Transfer / NEFT");
+        m.setRemarks(remarks);
+        m.setSourceRef(ref);
+        repo.save(m);
+    }
+
+    @Transactional
+    public BigDecimal removeLateSalaryOutflow(int year, int month, Long userId) {
+        return repo.findBySourceRef(lateSalaryRef(year, month, userId)).map(m -> { repo.delete(m); return m.getAmount(); }).orElse(null);
+    }
+
+    private static String lateSalaryRef(int year, int month, Long userId) {
+        return String.format("SALARY-%d-%02d-U%d", year, month, userId);
+    }
+
     private BigDecimal safe(BigDecimal v) { return v == null ? BigDecimal.ZERO : v; }
 
     /** projectId -> [inflow, outflow] from all fund movements. */

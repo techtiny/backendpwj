@@ -19,6 +19,7 @@ public class SalaryController {
 
     private final SalaryService salaryService;
     private final SalaryApprovalService approvalService;
+    private final com.pwj.tracker.service.SalaryPayoutService payoutService;
 
     /** GET /api/v1/hr/salary/structures — every employee + their current structure (or none). */
     @GetMapping("/structures")
@@ -83,6 +84,20 @@ public class SalaryController {
     public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> revise(
             @RequestParam int year, @RequestParam int month, @RequestBody java.util.Map<String, String> body) {
         return ResponseEntity.ok(ApiResponse.ok("Sent back to Admin", approvalService.revise(year, month, body.get("username"), body.get("remark"))));
+    }
+
+    /** POST /api/v1/hr/salary/sheet/{userId}/hold?year=&month= — VP / Admin / OH / CEO, any time.
+     *  body { hold: true|false, reason, username }. Hold keeps the employee out of the month's payment; release puts
+     *  them back in it, or — if the month was already paid — sends them to Accounts as a separate payment. */
+    @PostMapping("/sheet/{userId}/hold")
+    public ResponseEntity<ApiResponse<SalaryDto.SheetRow>> hold(
+            @PathVariable Long userId, @RequestParam int year, @RequestParam int month,
+            @RequestBody java.util.Map<String, Object> body) {
+        boolean hold = Boolean.TRUE.equals(body.get("hold")) || "true".equals(String.valueOf(body.get("hold")));
+        String reason = body.get("reason") == null ? null : String.valueOf(body.get("reason"));
+        String username = body.get("username") == null ? null : String.valueOf(body.get("username"));
+        return ResponseEntity.ok(ApiResponse.ok(hold ? "Salary on hold" : "Salary released",
+                payoutService.setHold(userId, year, month, hold, reason, username)));
     }
 
     /** PATCH /api/v1/hr/salary/sheet/{userId}?year=&month= — HR override for one employee's month. */
