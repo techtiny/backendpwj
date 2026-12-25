@@ -181,6 +181,11 @@ public class SalaryService {
         a.setExtraWorkingDays(req.getExtraWorkingDays());
         a.setManualLopDays(req.getManualLopDays());
         a.setManualWorkingDays(req.getManualWorkingDays());
+        BigDecimal other = req.getOtherDeduction();
+        if (other != null && other.signum() < 0) throw new RuntimeException("Other deduction can't be negative");
+        a.setOtherDeduction(other != null && other.signum() == 0 ? null : other);
+        String note = req.getOtherDeductionNote() == null ? null : req.getOtherDeductionNote().trim();
+        a.setOtherDeductionNote(a.getOtherDeduction() == null || note == null || note.isEmpty() ? null : note.length() > 200 ? note.substring(0, 200) : note);
         a.setRemarks(req.getRemarks());
         if (req.getFinalized() != null) a.setFinalized(req.getFinalized());
         a.setUpdatedBy(req.getActionBy());
@@ -273,7 +278,8 @@ public class SalaryService {
         BigDecimal aPf = money(fPf.multiply(factor));      // PF prorates with attendance
         BigDecimal aPt = fPt;                              // PT is a flat monthly figure
         BigDecimal aAdvance = money(advanceService.deductionFor(u.getUsername(), year, month)); // flat monthly instalment — not prorated
-        BigDecimal aTotalDed = aPf.add(aPt).add(aAdvance);
+        BigDecimal aOther = money(a != null && a.getOtherDeduction() != null ? a.getOtherDeduction() : BigDecimal.ZERO); // flat — not prorated
+        BigDecimal aTotalDed = aPf.add(aPt).add(aAdvance).add(aOther);
         BigDecimal aEmployer = aPf;
 
         String remarks = a != null && a.getRemarks() != null && !a.getRemarks().isBlank()
@@ -295,7 +301,8 @@ public class SalaryService {
                 .fixedCtc(money(fGross.add(fEmployer)))
                 .gross(aGross).basic(pct(aGross, BASIC_PCT)).hra(pct(aGross, HRA_PCT))
                 .otherAllowance(pct(aGross, OTHER_PCT)).totalGross(aGross)
-                .pf(aPf).pt(aPt).advanceDeduction(aAdvance).totalDed(aTotalDed).takeHome(money(aGross.subtract(aTotalDed)))
+                .pf(aPf).pt(aPt).advanceDeduction(aAdvance)
+                .otherDeduction(aOther).otherDeductionNote(a != null ? a.getOtherDeductionNote() : null).totalDed(aTotalDed).takeHome(money(aGross.subtract(aTotalDed)))
                 .employer(aEmployer).ctc(money(aGross.add(aEmployer)))
                 .remarks(remarks)
                 .finalized(a != null && Boolean.TRUE.equals(a.getFinalized()))

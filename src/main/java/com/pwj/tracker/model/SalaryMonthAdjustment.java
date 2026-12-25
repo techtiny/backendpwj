@@ -46,6 +46,14 @@ public class SalaryMonthAdjustment {
     @Column(name = "manual_working_days", precision = 6, scale = 2)
     private BigDecimal manualWorkingDays;
 
+    /** Any other amount to take off this month's pay (fine, recovery, damage, …) — deducted after proration. */
+    @Column(name = "other_deduction", precision = 12, scale = 2)
+    private BigDecimal otherDeduction;
+
+    /** What the other deduction is for — shown on the sheet and the payslip. */
+    @Column(name = "other_deduction_note", length = 200)
+    private String otherDeductionNote;
+
     @Column(name = "remarks", length = 500)
     private String remarks;
 

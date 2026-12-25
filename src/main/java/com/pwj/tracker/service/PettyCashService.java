@@ -31,9 +31,10 @@ public class PettyCashService {
                 .orElseThrow(() -> new RuntimeException("User not found: " + username));
         String type = requestType != null && !requestType.isBlank() ? requestType : "PETTY_CASH";
 
-        // Up to 2 untallied requests may stay open per project at once (within the same
-        // request type); a 3rd requires the oldest of those to be tallied (PROOF_VERIFIED) first.
-        if (projectName != null && !projectName.isBlank()
+        // Petty cash: up to 2 untallied requests may stay open per project at once; a 3rd requires the
+        // oldest of those to be tallied (PROOF_VERIFIED) first. Reimbursement has no such limit — any
+        // number of claims, for any site.
+        if (!"REIMBURSEMENT".equals(type) && projectName != null && !projectName.isBlank()
                 && repo.countActiveRequestsForProject(username, projectName, type) >= 2) {
             throw new RuntimeException("ACTIVE_REQUEST_EXISTS:" + projectName);
         }
@@ -112,18 +113,35 @@ public class PettyCashService {
                 .orElseThrow(() -> new RuntimeException("Entry not found"));
         if (!entry.getUsername().equals(username))
             throw new RuntimeException("Unauthorized");
-        if (!"CASH_TRANSFERRED".equals(entry.getStatus()))
-            throw new RuntimeException("Cash not yet transferred for this entry");
+        // First proof after the transfer, or more proof while it's still waiting for Admin's tally
+        // (added to what's already there — nothing submitted earlier is replaced).
+        boolean adding = "PROOF_SUBMITTED".equals(entry.getStatus());
+        if (!"CASH_TRANSFERRED".equals(entry.getStatus()) && !adding)
+            throw new RuntimeException("PROOF_VERIFIED".equals(entry.getStatus())
+                    ? "Proof is already tallied for this entry"
+                    : "Cash not yet transferred for this entry");
         if (proofUrlList == null || proofUrlList.isEmpty())
             throw new RuntimeException("At least one proof document is required");
-        entry.setStatus("PROOF_SUBMITTED");
-        entry.setProofUrl(proofUrlList.get(0));
-        try {
-            entry.setProofUrls(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(proofUrlList));
-        } catch (Exception e) {
-            entry.setProofUrls("[\"" + proofUrlList.get(0) + "\"]");
+        com.fasterxml.jackson.databind.ObjectMapper om = new com.fasterxml.jackson.databind.ObjectMapper();
+        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
+        if (adding) {
+            try {
+                if (entry.getProofUrls() != null && !entry.getProofUrls().isBlank())
+                    all.addAll(java.util.Arrays.asList(om.readValue(entry.getProofUrls(), String[].class)));
+            } catch (Exception ignored) { }
+            if (all.isEmpty() && entry.getProofUrl() != null) all.add(entry.getProofUrl());
         }
-        entry.setProofSubmittedAt(LocalDateTime.now());
+        proofUrlList.stream().filter(u -> u != null && !u.isBlank()).forEach(all::add);
+        if (all.isEmpty()) throw new RuntimeException("At least one proof document is required");
+        java.util.List<String> merged = new java.util.ArrayList<>(all);
+        entry.setStatus("PROOF_SUBMITTED");
+        entry.setProofUrl(merged.get(0));
+        try {
+            entry.setProofUrls(om.writeValueAsString(merged));
+        } catch (Exception e) {
+            entry.setProofUrls("[\"" + merged.get(0) + "\"]");
+        }
+        if (!adding || entry.getProofSubmittedAt() == null) entry.setProofSubmittedAt(LocalDateTime.now());
         return repo.save(entry);
     }
 

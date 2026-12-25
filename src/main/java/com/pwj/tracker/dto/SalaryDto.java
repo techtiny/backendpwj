@@ -68,6 +68,8 @@ public class SalaryDto {
         public BigDecimal gross, basic, hra, otherAllowance, totalGross;
         public BigDecimal pf, pt, totalDed, takeHome, employer, ctc;
         public BigDecimal advanceDeduction;  // this month's advance instalment(s), already inside totalDed
+        public BigDecimal otherDeduction;    // HR's other deduction for the month (Adjust), already inside totalDed
+        public String otherDeductionNote;
 
         public String remarks;
         public boolean finalized;
@@ -87,6 +89,8 @@ public class SalaryDto {
         public BigDecimal extraWorkingDays;
         public BigDecimal manualLopDays;
         public BigDecimal manualWorkingDays;
+        public BigDecimal otherDeduction;
+        public String otherDeductionNote;
         public String remarks;
         public Boolean finalized;
         public String actionBy;
