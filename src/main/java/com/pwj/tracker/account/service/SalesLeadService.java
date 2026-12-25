@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 public class SalesLeadService {
 
     private static final List<String> STAGES =
-            List.of("PROSPECT", "QUALIFIED", "PROPOSAL", "NEGOTIATION", "WON", "LOST");
+            List.of("PROSPECT", "NOT_VIABLE", "QUALIFIED", "PROPOSAL", "NEGOTIATION", "WON", "LOST");
 
     private final SalesLeadRepository repository;
 
@@ -55,7 +55,8 @@ public class SalesLeadService {
         long total = repository.count();
         long won   = repository.countByStage("WON");
         long lost  = repository.countByStage("LOST");
-        long active = total - won - lost;
+        long notViable = repository.countByStage("NOT_VIABLE");
+        long active = total - won - lost - notViable;
         BigDecimal pipeline = repository.sumPipelineValue();
         BigDecimal wonValue  = repository.sumWonValue();
 
@@ -72,6 +73,7 @@ public class SalesLeadService {
         result.put("active",         active);
         result.put("won",            won);
         result.put("lost",           lost);
+        result.put("notViable",      notViable);
         result.put("pipelineValue",  pipeline);
         result.put("wonValue",       wonValue);
         result.put("conversionRate", total > 0 ? (double) won / total * 100 : 0.0);

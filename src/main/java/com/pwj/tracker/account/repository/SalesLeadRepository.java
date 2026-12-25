@@ -17,7 +17,7 @@ public interface SalesLeadRepository extends JpaRepository<SalesLead, Long> {
     @Query("SELECT COALESCE(SUM(s.dealValue), 0) FROM SalesLead s WHERE s.stage = :stage")
     BigDecimal sumDealValueByStage(String stage);
 
-    @Query("SELECT COALESCE(SUM(s.dealValue), 0) FROM SalesLead s WHERE s.stage NOT IN ('WON', 'LOST')")
+    @Query("SELECT COALESCE(SUM(s.dealValue), 0) FROM SalesLead s WHERE s.stage NOT IN ('WON', 'LOST', 'NOT_VIABLE')")
     BigDecimal sumPipelineValue();
 
     @Query("SELECT COALESCE(SUM(s.dealValue), 0) FROM SalesLead s WHERE s.stage = 'WON'")
